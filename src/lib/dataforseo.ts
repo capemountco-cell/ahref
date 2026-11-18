@@ -11,10 +11,41 @@ const API_BASE = "https://api.dataforseo.com/v3/";
 
 class DataForSeoError extends Error {}
 
+// Strip whitespace, newlines and wrapping quotes that often sneak in when pasting.
+function cleanSecret(value: string | undefined): string {
+  return (value ?? "")
+    .trim()
+    .replace(/^["'`](.*)["'`]$/s, "$1")
+    .trim();
+}
+
+// Returns the base64 "login:password" token to send. Also accepts the Base64 string
+// from DataForSEO's "API password" email pasted into DATAFORSEO_PASSWORD, or
+// "login:password" pasted into either secret.
+export function resolveAuthToken(): string | null {
+  const login = cleanSecret(process.env["DATAFORSEO_LOGIN"]);
+  const password = cleanSecret(process.env["DATAFORSEO_PASSWORD"]);
+
+  for (const candidate of [password, login]) {
+    if (!candidate) continue;
+    if (candidate.includes(":")) return btoa(candidate);
+    if (/^[A-Za-z0-9+/]{16,}={0,2}$/.test(candidate) && candidate.length % 4 === 0) {
+      try {
+        const decoded = atob(candidate);
+        if (/^[^:\s]+@[^:\s]+:\S+$/.test(decoded)) return candidate;
+      } catch {
+        // not base64 — fall through
+      }
+    }
+  }
+
+  if (!login || !password) return null;
+  return btoa(`${login}:${password}`);
+}
+
 export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
-  const login = process.env["DATAFORSEO_LOGIN"];
-  const password = process.env["DATAFORSEO_PASSWORD"];
-  if (!login || !password) {
+  const token = resolveAuthToken();
+  if (!token) {
     throw new DataForSeoError(
       "DataForSEO credentials are missing. Add DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD in Lovable Secrets.",
     );
@@ -23,14 +54,16 @@ export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(API_BASE + path, {
     method: "POST",
     headers: {
-      Authorization: `Basic ${btoa(`${login}:${password}`)}`,
+      Authorization: `Basic ${token}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
   });
 
   if (res.status === 401) {
-    throw new DataForSeoError("DataForSEO rejected the API login or password.");
+    throw new DataForSeoError(
+      "DataForSEO rejected the API login or password. In Lovable Secrets, set DATAFORSEO_LOGIN to the API login shown on app.dataforseo.com → API Access, and DATAFORSEO_PASSWORD to your current API password (the latest one emailed to you after any reset — not your dashboard sign-in password).",
+    );
   }
 
   const json = (await res.json().catch(() => null)) as {
