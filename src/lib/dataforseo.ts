@@ -11,7 +11,7 @@ const API_BASE = "https://api.dataforseo.com/v3/";
 
 class DataForSeoError extends Error {}
 
-async function dfsPost<T>(path: string, body: unknown): Promise<T> {
+export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
   const login = process.env["DATAFORSEO_LOGIN"];
   const password = process.env["DATAFORSEO_PASSWORD"];
   if (!login || !password) {
@@ -108,11 +108,11 @@ export function normalizeDomain(input: string): string {
   return d;
 }
 
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const numOrNull = (v: unknown): number | null =>
+export const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+export const numOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 
-async function settle<T>(p: Promise<T>): Promise<Section<T>> {
+export async function settle<T>(p: Promise<T>): Promise<Section<T>> {
   try {
     return { ok: true, data: await p };
   } catch (e) {
@@ -177,7 +177,7 @@ type CompetitorsRaw = {
 
 /* ---------- Endpoint wrappers ---------- */
 
-type Geo = { location_code: number; language_code: string };
+export type Geo = { location_code: number; language_code: string };
 
 async function fetchOverview(target: string, geo: Geo): Promise<Overview> {
   // https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_rank_overview/live/

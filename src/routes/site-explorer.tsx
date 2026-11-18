@@ -1,11 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertCircle, ExternalLink, Search } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { z } from "zod";
 
+import { AppHeader } from "@/components/app-header";
+import { ErrorBox, SectionBody, Stat } from "@/components/seo-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,11 +28,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ChartContainer } from "@/components/ui/chart";
+import { fmt, fmtFull, fmtMoney, tooltipStyle } from "@/lib/format";
 import {
   getSiteExplorer,
   LOCATIONS,
   normalizeDomain,
-  type Section,
   type SiteExplorerResult,
 } from "@/lib/dataforseo";
 
@@ -60,15 +62,6 @@ export const Route = createFileRoute("/site-explorer")({
   component: SiteExplorerPage,
 });
 
-const fmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const fmtFull = new Intl.NumberFormat("en-US");
-const fmtMoney = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
 function SiteExplorerPage() {
   const { domain, loc } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -94,12 +87,7 @@ function SiteExplorerPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-4">
-          <Search className="h-5 w-5 text-primary" />
-          <span className="font-semibold">Site Explorer</span>
-        </div>
-      </header>
+      <AppHeader />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
         <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row">
@@ -135,7 +123,7 @@ function SiteExplorerPage() {
         {domain && query.isError && (
           <ErrorBox message={(query.error as Error).message ?? "Something went wrong."} />
         )}
-        {query.data && <Results data={query.data} />}
+        {query.data && <Results data={query.data} location={location} />}
       </main>
     </div>
   );
@@ -169,39 +157,7 @@ function LoadingState() {
   );
 }
 
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-      <span>{message}</span>
-    </div>
-  );
-}
-
-function SectionBody<T>({
-  section,
-  children,
-}: {
-  section: Section<T>;
-  children: (data: T) => ReactNode;
-}) {
-  return section.ok ? <>{children(section.data)}</> : <ErrorBox message={section.error} />;
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card>
-      <CardContent className="p-4">
-        <div className="text-sm text-muted-foreground">{label}</div>
-        <div className="mt-1 text-2xl font-semibold tabular-nums" title={hint}>
-          {value}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function Results({ data }: { data: SiteExplorerResult }) {
+function Results({ data, location }: { data: SiteExplorerResult; location: number }) {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">
@@ -295,7 +251,15 @@ function Results({ data }: { data: SiteExplorerResult }) {
                     <TableBody>
                       {k.items.map((row, i) => (
                         <TableRow key={`${row.keyword}-${i}`}>
-                          <TableCell className="font-medium">{row.keyword}</TableCell>
+                          <TableCell className="font-medium">
+                            <Link
+                              to="/keywords-explorer"
+                              search={{ keyword: row.keyword, loc: location }}
+                              className="hover:underline"
+                            >
+                              {row.keyword}
+                            </Link>
+                          </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {row.position ?? "—"}
                           </TableCell>
@@ -433,12 +397,7 @@ function PositionsChart({ positions }: { positions: { label: string; count: numb
               cursor={{ fillOpacity: 0.08 }}
               formatter={(v: number) => [fmtFull.format(v), "Keywords"]}
               labelFormatter={(l: string) => `Position ${l}`}
-              contentStyle={{
-                background: "var(--popover)",
-                border: "1px solid var(--border)",
-                borderRadius: 8,
-                color: "var(--popover-foreground)",
-              }}
+              contentStyle={tooltipStyle}
             />
             <Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} maxBarSize={56} />
           </BarChart>
