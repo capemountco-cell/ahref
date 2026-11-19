@@ -111,7 +111,10 @@ async function fetchMatching(
     { keyword, ...geo, limit: 50, order_by: ["keyword_info.search_volume,desc"] },
   ]);
   const r = result?.[0] ?? {};
-  return { total: num(r.total_count), items: (r.items ?? []).map(toIdea) };
+  return {
+    total: num(r.total_count),
+    items: (r.items ?? []).filter((k) => k.keyword !== keyword).map(toIdea),
+  };
 }
 
 async function fetchRelated(keyword: string, geo: Geo): Promise<KeywordIdea[]> {

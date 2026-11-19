@@ -19,20 +19,31 @@ function cleanSecret(value: string | undefined): string {
     .trim();
 }
 
-// Returns the base64 "login:password" token to send. Also accepts the Base64 string
-// from DataForSEO's "API password" email pasted into DATAFORSEO_PASSWORD, or
-// "login:password" pasted into either secret.
-export function resolveAuthToken(): string | null {
+type Credentials = { login: string; password: string };
+
+function splitPair(value: string): Credentials | null {
+  const i = value.indexOf(":");
+  if (i <= 0 || i === value.length - 1) return null;
+  return { login: value.slice(0, i), password: value.slice(i + 1) };
+}
+
+// Reads the secrets and works out the real login and password. Besides the normal
+// case it accepts: the Base64 string from DataForSEO's "API password" email, or
+// "login:password", pasted into either secret; and the two secrets swapped.
+export function resolveCredentials(): Credentials | null {
   const login = cleanSecret(process.env["DATAFORSEO_LOGIN"]);
   const password = cleanSecret(process.env["DATAFORSEO_PASSWORD"]);
 
   for (const candidate of [password, login]) {
     if (!candidate) continue;
-    if (candidate.includes(":")) return btoa(candidate);
+    if (candidate.includes(":")) {
+      const pair = splitPair(candidate);
+      if (pair) return pair;
+    }
     if (/^[A-Za-z0-9+/]{16,}={0,2}$/.test(candidate) && candidate.length % 4 === 0) {
       try {
         const decoded = atob(candidate);
-        if (/^[^:\s]+@[^:\s]+:\S+$/.test(decoded)) return candidate;
+        if (/^[^:\s]+@[^:\s]+:\S+$/.test(decoded)) return splitPair(decoded);
       } catch {
         // not base64 — fall through
       }
@@ -40,12 +51,29 @@ export function resolveAuthToken(): string | null {
   }
 
   if (!login || !password) return null;
-  return btoa(`${login}:${password}`);
+  // API logins are email addresses; if only the password looks like one, they're swapped.
+  if (!login.includes("@") && password.includes("@")) {
+    return { login: password, password: login };
+  }
+  return { login, password };
+}
+
+export function resolveAuthToken(): string | null {
+  const c = resolveCredentials();
+  return c ? btoa(`${c.login}:${c.password}`) : null;
+}
+
+// "dfs@example.com" -> "d•••@example.com" — enough to spot the wrong login without
+// publishing it.
+export function maskLogin(login: string): string {
+  const at = login.lastIndexOf("@");
+  if (at <= 0) return `${login.slice(0, 1)}••• (not an email address)`;
+  return `${login.slice(0, 1)}•••${login.slice(at)}`;
 }
 
 export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
-  const token = resolveAuthToken();
-  if (!token) {
+  const creds = resolveCredentials();
+  if (!creds) {
     throw new DataForSeoError(
       "DataForSEO credentials are missing. Add DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD in Lovable Secrets.",
     );
@@ -54,7 +82,7 @@ export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(API_BASE + path, {
     method: "POST",
     headers: {
-      Authorization: `Basic ${token}`,
+      Authorization: `Basic ${btoa(`${creds.login}:${creds.password}`)}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -62,7 +90,8 @@ export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
 
   if (res.status === 401) {
     throw new DataForSeoError(
-      "DataForSEO rejected the API login or password. In Lovable Secrets, set DATAFORSEO_LOGIN to the API login shown on app.dataforseo.com → API Access, and DATAFORSEO_PASSWORD to your current API password (the latest one emailed to you after any reset — not your dashboard sign-in password).",
+      `DataForSEO rejected the API login or password. The app sent login "${maskLogin(creds.login)}" and a ${creds.password.length}-character password. ` +
+        "In Lovable Secrets, DATAFORSEO_LOGIN must be the API login shown on app.dataforseo.com → API Access (not your sign-in email), and DATAFORSEO_PASSWORD your current 16-character API password.",
     );
   }
 

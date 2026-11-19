@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveAuthToken } from "./dataforseo";
+import { maskLogin, resolveAuthToken, resolveCredentials } from "./dataforseo";
 
 const LOGIN = "user@example.com";
 const PASSWORD = "0123456789abcdef";
@@ -37,5 +37,24 @@ describe("resolveAuthToken", () => {
   it("returns null when credentials are missing", () => {
     setSecrets("", "");
     expect(resolveAuthToken()).toBeNull();
+  });
+});
+
+describe("resolveCredentials", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("un-swaps a login and password entered the wrong way round", () => {
+    setSecrets(PASSWORD, LOGIN);
+    expect(resolveCredentials()).toEqual({ login: LOGIN, password: PASSWORD });
+  });
+});
+
+describe("maskLogin", () => {
+  it("hides all but the first letter and the domain", () => {
+    expect(maskLogin("dfs@example.com")).toBe("d•••@example.com");
+  });
+
+  it("flags a login that is not an email address", () => {
+    expect(maskLogin("abc123")).toBe("a••• (not an email address)");
   });
 });
