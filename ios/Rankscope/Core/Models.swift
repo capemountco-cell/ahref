@@ -24,7 +24,7 @@ enum Countries {
     static let `default` = all[0]
 
     static func byCode(_ code: Int) -> Country {
-        all.first { $0.code == code } ?? .default
+        all.first { $0.code == code } ?? Countries.default
     }
 }
 

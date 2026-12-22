@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Sends one DataForSEO task through the server endpoint and returns the raw response body.
 protocol DFSTransport {

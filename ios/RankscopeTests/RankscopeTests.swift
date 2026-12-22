@@ -223,7 +223,7 @@ final class ServiceTests: XCTestCase {
                 "dataforseo_labs/google/ranked_keywords/live": envelope(rankedJSON),
             ],
             fail: ["dataforseo_labs/google/competitors_domain/live"])
-        let r = await SEOService(transport: t).siteReport(domain: "ask.com", country: .default)
+        let r = await SEOService(transport: t).siteReport(domain: "ask.com", country: Countries.default)
         XCTAssertEqual(r.overview.value?.organicKeywords, 692)
         XCTAssertEqual(r.backlinks.value?.domainRank, 52)
         XCTAssertEqual(r.keywords.value?.items.count, 2)

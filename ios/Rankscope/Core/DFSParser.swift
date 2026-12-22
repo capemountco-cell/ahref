@@ -25,9 +25,17 @@ enum DFSParser {
     static func num(_ v: Any?) -> Double { numOrNil(v) ?? 0 }
 
     static func numOrNil(_ v: Any?) -> Double? {
-        guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+        guard let n = v as? NSNumber, !isBoolean(n) else { return nil }
         let d = n.doubleValue
         return d.isFinite ? d : nil
+    }
+
+    private static func isBoolean(_ n: NSNumber) -> Bool {
+        #if canImport(Darwin)
+        return CFGetTypeID(n) == CFBooleanGetTypeID()
+        #else
+        return String(cString: n.objCType) == "c" && (n == NSNumber(value: true) || n == NSNumber(value: false))
+        #endif
     }
 
     static func intOrNil(_ v: Any?) -> Int? { numOrNil(v).map { Int($0.rounded()) } }

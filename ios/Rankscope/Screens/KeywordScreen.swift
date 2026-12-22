@@ -173,11 +173,7 @@ struct KeywordScreen: View {
                     } label: {
                         ListRow(
                             title: idea.keyword,
-                            meta: [
-                                idea.difficulty.map { "KD \($0)" } ?? "KD —",
-                                idea.cpc.map(Fmt.cpc),
-                                Fmt.intentLabel(idea.intent),
-                            ].compactMap { $0 }.joined(separator: " · "),
+                            meta: Self.meta(idea),
                             trail: idea.volume.map(Fmt.compact) ?? "—",
                             showDivider: idea.id != shown.last?.id || ideas.count > 10)
                     }
@@ -190,6 +186,15 @@ struct KeywordScreen: View {
                 }
             }
         }
+    }
+}
+
+extension KeywordScreen {
+    static func meta(_ idea: KeywordIdea) -> String {
+        var parts = [idea.difficulty.map { "KD \($0)" } ?? "KD —"]
+        if let c = idea.cpc { parts.append(Fmt.cpc(c)) }
+        if let i = Fmt.intentLabel(idea.intent) { parts.append(i) }
+        return parts.joined(separator: " · ")
     }
 }
 

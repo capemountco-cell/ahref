@@ -140,9 +140,7 @@ struct SearchScreen: View {
                                  : .keyword(keyword: r.query, country: r.countryCode))
                     } label: {
                         ListRow(
-                            leadIcon: r.kind == .site
-                                ? (name: "globe", color: Theme.link)
-                                : (name: "text.alignleft", color: Color(hex: 0xE8B6F2)),
+                            leadIcon: Self.icon(for: r.kind),
                             title: r.query,
                             trail: Countries.byCode(r.countryCode).short,
                             showDivider: i < app.recents.count - 1)
@@ -152,6 +150,10 @@ struct SearchScreen: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    static func icon(for kind: RecentSearch.Kind) -> (name: String, color: Color) {
+        kind == .site ? ("globe", Theme.link) : ("text.alignleft", Color(hex: 0xE8B6F2))
     }
 
     private func explore() {

@@ -118,11 +118,7 @@ struct SiteScreen: View {
                                 ListRow(
                                     lead: row.position.map { "\($0)" } ?? "—",
                                     title: row.keyword,
-                                    meta: [
-                                        row.volume.map { "\(Fmt.compact($0)) searches" },
-                                        row.difficulty.map { "KD \($0)" },
-                                        row.cpc.map(Fmt.cpc),
-                                    ].compactMap { $0 }.joined(separator: " · "),
+                                    meta: Self.meta(row),
                                     trail: row.traffic.map(Fmt.compact) ?? "—",
                                     showDivider: row.id != shown.last?.id || k.items.count > 10)
                             }
@@ -151,10 +147,7 @@ struct SiteScreen: View {
                             } label: {
                                 ListRow(
                                     title: c.domain,
-                                    meta: [
-                                        "\(Fmt.full(Double(c.commonKeywords))) shared keywords",
-                                        c.avgPosition.map { String(format: "avg. pos %.1f", $0) },
-                                    ].compactMap { $0 }.joined(separator: " · "),
+                                    meta: Self.meta(c),
                                     trail: c.organicTraffic.map(Fmt.compact),
                                     showDivider: c.id != list.last?.id)
                             }
@@ -164,6 +157,22 @@ struct SiteScreen: View {
                 }
             }
         }
+    }
+}
+
+extension SiteScreen {
+    static func meta(_ row: RankedKeyword) -> String {
+        var parts: [String] = []
+        if let v = row.volume { parts.append("\(Fmt.compact(v)) searches") }
+        if let d = row.difficulty { parts.append("KD \(d)") }
+        if let c = row.cpc { parts.append(Fmt.cpc(c)) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func meta(_ c: Competitor) -> String {
+        var parts = ["\(Fmt.full(Double(c.commonKeywords))) shared keywords"]
+        if let p = c.avgPosition { parts.append(String(format: "avg. pos %.1f", p)) }
+        return parts.joined(separator: " · ")
     }
 }
 
