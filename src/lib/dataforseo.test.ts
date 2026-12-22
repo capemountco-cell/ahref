@@ -25,7 +25,7 @@ describe("dfsPost", () => {
       { ok: 1 },
     ]);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/functions/v1/dataforseo-proxy");
+    expect(url).toContain("/functions/v1/ahref-dataforseo");
     expect(JSON.parse(init.body as string)).toEqual({
       path: "backlinks/summary/live",
       body: [{ target: "a.com" }],
@@ -48,5 +48,20 @@ describe("dfsPost", () => {
       tasks: [{ status_code: 40501, status_message: "Invalid Field", result: null }],
     });
     await expect(dfsPost("x", [{}])).rejects.toThrow("Invalid Field");
+  });
+});
+
+describe("serpDomain", () => {
+  it("uses the breadcrumb when DataForSEO reports google.com", async () => {
+    const { serpDomain } = await import("./keywords-explorer");
+    expect(
+      serpDomain(
+        "google.com",
+        "https://www.nike.com › running-shoes",
+        "https://google.com/goto?url=x",
+      ),
+    ).toBe("nike.com");
+    expect(serpDomain("www.hoka.com", undefined, "https://www.hoka.com/x")).toBe("hoka.com");
+    expect(serpDomain(undefined, undefined, "https://example.org/a")).toBe("example.org");
   });
 });

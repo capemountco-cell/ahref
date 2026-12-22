@@ -1,34 +1,29 @@
-import { useState, type FormEvent } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Tooltip, XAxis } from "recharts";
 import { ExternalLink } from "lucide-react";
 import { z } from "zod";
 
-import { AppHeader } from "@/components/app-header";
-import { ErrorBox, SectionBody, Stat } from "@/components/seo-ui";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  AppShell,
+  chartTooltipStyle,
+  Empty,
+  ErrorBox,
+  Eyebrow,
+  Glass,
+  List,
+  Row,
+  SectionBody,
+  SectionTitle,
+  Shimmer,
+  Stat,
+} from "@/components/rk-ui";
+import { countryName, SearchPanel } from "@/components/search-panel";
 import { ChartContainer } from "@/components/ui/chart";
-import { fmt, fmtFull, fmtMoney, tooltipStyle } from "@/lib/format";
+import { fmt, fmtFull, fmtMoney } from "@/lib/format";
+import { useRecents } from "@/lib/recents";
 import {
   getSiteExplorer,
   LOCATIONS,
@@ -45,12 +40,12 @@ export const Route = createFileRoute("/site-explorer")({
   validateSearch: searchSchema,
   head: () => ({
     meta: [
-      { title: "Site Explorer — SEO data for any domain" },
+      { title: "Site Explorer — Rankscope" },
       {
         name: "description",
         content: "See organic traffic, keywords, backlinks and competitors for any website.",
       },
-      { property: "og:title", content: "Site Explorer" },
+      { property: "og:title", content: "Site Explorer — Rankscope" },
       {
         property: "og:description",
         content: "See organic traffic, keywords, backlinks and competitors for any website.",
@@ -68,6 +63,9 @@ function SiteExplorerPage() {
   const location = loc ?? LOCATIONS[0].code;
   const [input, setInput] = useState(domain ?? "");
   const fetchSiteExplorer = useServerFn(getSiteExplorer);
+  const { recents, remember, clear } = useRecents();
+
+  useEffect(() => setInput(domain ?? ""), [domain]);
 
   const query = useQuery({
     queryKey: ["site-explorer", domain, location],
@@ -77,8 +75,11 @@ function SiteExplorerPage() {
     retry: false,
   });
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (query.data) remember({ kind: "site", query: query.data.domain, loc: location });
+  }, [query.data, location, remember]);
+
+  function onSubmit() {
     const d = normalizeDomain(input);
     if (!d) return;
     setInput(d);
@@ -86,323 +87,221 @@ function SiteExplorerPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader />
+    <AppShell>
+      <div className="space-y-8">
+        <SearchPanel
+          kind="site"
+          value={input}
+          onValue={setInput}
+          onSubmit={onSubmit}
+          country={location}
+          onCountry={(c) => navigate({ search: { domain, loc: c } })}
+          busy={query.isFetching}
+          hero={!domain}
+          recents={recents}
+          onClearRecents={clear}
+        />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-        <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Enter a domain, e.g. example.com"
-            className="h-11 flex-1"
-            aria-label="Domain"
-          />
-          <Select
-            value={String(location)}
-            onValueChange={(v) => navigate({ search: { domain, loc: Number(v) } })}
-          >
-            <SelectTrigger className="h-11 sm:w-48" aria-label="Country">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LOCATIONS.map((l) => (
-                <SelectItem key={l.code} value={String(l.code)}>
-                  {l.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button type="submit" className="h-11" disabled={query.isFetching}>
-            {query.isFetching ? "Loading…" : "Explore"}
-          </Button>
-        </form>
-
-        {!domain && <EmptyState />}
         {domain && query.isLoading && <LoadingState />}
         {domain && query.isError && (
           <ErrorBox message={(query.error as Error).message ?? "Something went wrong."} />
         )}
         {query.data && <Results data={query.data} location={location} />}
-      </main>
-    </div>
-  );
-}
-
-function EmptyState() {
-  return (
-    <Card>
-      <CardContent className="py-16 text-center">
-        <h1 className="text-2xl font-semibold">Analyze any website</h1>
-        <p className="mt-2 text-muted-foreground">
-          Enter a domain to see its organic traffic, ranking keywords, backlink profile and top
-          competitors.
-        </p>
-      </CardContent>
-    </Card>
+      </div>
+    </AppShell>
   );
 }
 
 function LoadingState() {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <Skeleton key={i} className="h-24" />
+    <div className="space-y-4" aria-busy="true" aria-label="Loading results">
+      <Shimmer className="h-12 w-2/3" />
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Shimmer key={i} className="h-[92px] rounded-[22px]" />
         ))}
       </div>
-      <Skeleton className="h-64" />
-      <Skeleton className="h-96" />
+      <Shimmer className="h-56" />
+      <Shimmer className="h-96" />
     </div>
   );
 }
 
 function Results({ data, location }: { data: SiteExplorerResult; location: number }) {
+  const navigate = useNavigate({ from: Route.fullPath });
+  const [showAll, setShowAll] = useState(false);
+  const o = data.overview.ok ? data.overview.data : null;
+  const b = data.backlinks.ok ? data.backlinks.data : null;
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">
-        {data.domain}{" "}
+    <div className="space-y-8">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0 space-y-2">
+          <Eyebrow>Site Explorer · {countryName(location)}</Eyebrow>
+          <h1 className="break-all text-[34px] font-bold leading-tight tracking-[-0.025em]">
+            {data.domain}
+          </h1>
+        </div>
         <a
           href={`https://${data.domain}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex align-middle text-muted-foreground hover:text-foreground"
           aria-label={`Open ${data.domain}`}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] hover:bg-white/[0.12]"
         >
-          <ExternalLink className="h-4 w-4" />
+          <ExternalLink className="h-[18px] w-[18px]" />
         </a>
-      </h1>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">Backlink profile</h2>
-          <SectionBody section={data.backlinks}>
-            {(b) => (
-              <div className="grid grid-cols-2 gap-4">
-                <Stat label="Domain rank" value={`${b.domainRank}/100`} />
-                <Stat
-                  label="Backlinks"
-                  value={fmt.format(b.backlinks)}
-                  hint={fmtFull.format(b.backlinks)}
-                />
-                <Stat
-                  label="Referring domains"
-                  value={fmt.format(b.referringDomains)}
-                  hint={fmtFull.format(b.referringDomains)}
-                />
-                <Stat label="Spam score" value={`${b.spamScore}%`} />
-              </div>
-            )}
-          </SectionBody>
-        </div>
-        <div className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">Organic search</h2>
-          <SectionBody section={data.overview}>
-            {(o) => (
-              <div className="grid grid-cols-2 gap-4">
-                <Stat
-                  label="Organic traffic / mo"
-                  value={fmt.format(o.organicTraffic)}
-                  hint={fmtFull.format(Math.round(o.organicTraffic))}
-                />
-                <Stat
-                  label="Organic keywords"
-                  value={fmt.format(o.organicKeywords)}
-                  hint={fmtFull.format(o.organicKeywords)}
-                />
-                <Stat label="Traffic value / mo" value={fmtMoney.format(o.trafficValue)} />
-                <Stat label="Paid keywords" value={fmt.format(o.paidKeywords)} />
-              </div>
-            )}
-          </SectionBody>
-        </div>
       </div>
 
-      {data.overview.ok && <PositionsChart positions={data.overview.data.positions} />}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <Stat
+          label="Domain rank"
+          value={
+            b ? (
+              <>
+                {b.domainRank}
+                <span className="text-base text-white/50">/100</span>
+              </>
+            ) : (
+              "—"
+            )
+          }
+        />
+        <Stat
+          label="Organic traffic / mo"
+          value={o ? fmt.format(o.organicTraffic) : "—"}
+          title={o ? fmtFull.format(Math.round(o.organicTraffic)) : undefined}
+        />
+        <Stat label="Organic keywords" value={o ? fmtFull.format(o.organicKeywords) : "—"} />
+        <Stat
+          label="Referring domains"
+          value={b ? fmt.format(b.referringDomains) : "—"}
+          title={b ? fmtFull.format(b.referringDomains) : undefined}
+        />
+        <Stat
+          label="Backlinks"
+          value={b ? fmt.format(b.backlinks) : "—"}
+          title={b ? fmtFull.format(b.backlinks) : undefined}
+        />
+        <Stat label="Traffic value / mo" value={o ? fmtMoney.format(o.trafficValue) : "—"} />
+      </div>
+      {!data.overview.ok && <ErrorBox message={data.overview.error} />}
+      {!data.backlinks.ok && <ErrorBox message={data.backlinks.error} />}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Top organic keywords</CardTitle>
-          <CardDescription>
-            {data.keywords.ok
-              ? `Top ${data.keywords.data.items.length} of ${fmtFull.format(data.keywords.data.total)} keywords, by estimated traffic`
-              : "Keywords this site ranks for"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SectionBody section={data.keywords}>
-            {(k) =>
-              k.items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No ranking keywords found.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Keyword</TableHead>
-                        <TableHead className="text-right">Position</TableHead>
-                        <TableHead className="text-right">Volume</TableHead>
-                        <TableHead className="text-right">KD</TableHead>
-                        <TableHead className="text-right">CPC</TableHead>
-                        <TableHead className="text-right">Traffic</TableHead>
-                        <TableHead>URL</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {k.items.map((row, i) => (
-                        <TableRow key={`${row.keyword}-${i}`}>
-                          <TableCell className="font-medium">
-                            <Link
-                              to="/keywords-explorer"
-                              search={{ keyword: row.keyword, loc: location }}
-                              className="hover:underline"
-                            >
-                              {row.keyword}
-                            </Link>
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.position ?? "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.volume != null ? fmtFull.format(row.volume) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.difficulty ?? "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.cpc != null ? `$${row.cpc.toFixed(2)}` : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.traffic != null ? fmtFull.format(Math.round(row.traffic)) : "—"}
-                          </TableCell>
-                          <TableCell className="max-w-[16rem] truncate">
-                            {row.url ? (
-                              <a
-                                href={row.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-muted-foreground hover:text-foreground hover:underline"
-                                title={row.url}
-                              >
-                                {row.url.replace(/^https?:\/\/(www\.)?/, "")}
-                              </a>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )
-            }
-          </SectionBody>
-        </CardContent>
-      </Card>
+      {o && o.organicKeywords > 0 && (
+        <Glass className="p-[18px]">
+          <h2 className="text-lg font-semibold tracking-tight">Keywords by position</h2>
+          <p className="mb-3 mt-1 text-sm text-white/60">
+            Where its {fmtFull.format(o.organicKeywords)} keywords rank on Google
+          </p>
+          <ChartContainer
+            config={{ count: { label: "Keywords", color: "var(--chart-1)" } }}
+            className="h-44 w-full"
+          >
+            <BarChart data={o.positions} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+              <XAxis
+                dataKey="label"
+                tickLine={false}
+                axisLine={{ stroke: "rgba(255,255,255,0.12)" }}
+                tick={{ fill: "rgba(255,255,255,0.6)", fontSize: 13 }}
+                interval={0}
+              />
+              <Tooltip
+                cursor={{ fill: "rgba(255,255,255,0.06)" }}
+                formatter={(v: number) => [fmtFull.format(v), "Keywords"]}
+                labelFormatter={(l: string) => `Position ${l}`}
+                contentStyle={chartTooltipStyle}
+              />
+              <Bar
+                dataKey="count"
+                fill="var(--color-count)"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={56}
+              />
+            </BarChart>
+          </ChartContainer>
+        </Glass>
+      )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Organic competitors</CardTitle>
-          <CardDescription>Sites that rank for the same keywords</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SectionBody section={data.competitors}>
-            {(c) =>
-              c.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No competitors found.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Domain</TableHead>
-                        <TableHead className="text-right">Common keywords</TableHead>
-                        <TableHead className="text-right">Avg. position</TableHead>
-                        <TableHead className="text-right">Organic keywords</TableHead>
-                        <TableHead className="text-right">Organic traffic</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {c.map((row) => (
-                        <TableRow key={row.domain}>
-                          <TableCell className="font-medium">
-                            <CompetitorLink domain={row.domain} />
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {fmtFull.format(row.commonKeywords)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.avgPosition != null ? row.avgPosition.toFixed(1) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.organicKeywords != null ? fmt.format(row.organicKeywords) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.organicTraffic != null ? fmt.format(row.organicTraffic) : "—"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )
-            }
-          </SectionBody>
-        </CardContent>
-      </Card>
+      <section className="space-y-2.5">
+        <SectionTitle title="Top keywords" aside={data.keywords.ok ? "by traffic" : undefined} />
+        <SectionBody section={data.keywords}>
+          {(k) =>
+            k.items.length === 0 ? (
+              <Empty>No ranking keywords found for this country.</Empty>
+            ) : (
+              <List>
+                {(showAll ? k.items : k.items.slice(0, 10)).map((row, i) => (
+                  <Row
+                    key={`${row.keyword}-${i}`}
+                    lead={row.position ?? "—"}
+                    title={row.keyword}
+                    meta={[
+                      row.volume != null ? `${fmt.format(row.volume)} searches` : null,
+                      row.difficulty != null ? `KD ${row.difficulty}` : null,
+                      row.cpc != null ? `$${row.cpc.toFixed(2)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trail={row.traffic != null ? fmt.format(Math.round(row.traffic)) : "—"}
+                    onClick={() => {
+                      navigate({
+                        to: "/keywords-explorer",
+                        search: { keyword: row.keyword, loc: location },
+                      });
+                      window.scrollTo({ top: 0 });
+                    }}
+                  />
+                ))}
+                {k.items.length > 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((s) => !s)}
+                    className="h-[52px] w-full text-[15px] font-semibold text-[#A9BAFF] hover:bg-white/[0.04]"
+                  >
+                    {showAll ? "Show fewer" : `Show all ${k.items.length}`}
+                  </button>
+                )}
+              </List>
+            )
+          }
+        </SectionBody>
+      </section>
+
+      <section className="space-y-2.5">
+        <SectionTitle title="Competitors" aside="shared keywords" />
+        <SectionBody section={data.competitors}>
+          {(c) =>
+            c.length === 0 ? (
+              <Empty>No competitors found.</Empty>
+            ) : (
+              <List>
+                {c.map((row) => (
+                  <Row
+                    key={row.domain}
+                    title={row.domain}
+                    meta={[
+                      `${fmtFull.format(row.commonKeywords)} shared keywords`,
+                      row.avgPosition != null ? `avg. pos ${row.avgPosition.toFixed(1)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trail={
+                      row.organicTraffic != null
+                        ? fmt.format(Math.round(row.organicTraffic))
+                        : undefined
+                    }
+                    onClick={() => {
+                      navigate({ search: { domain: row.domain, loc: location } });
+                      window.scrollTo({ top: 0 });
+                    }}
+                  />
+                ))}
+              </List>
+            )
+          }
+        </SectionBody>
+      </section>
     </div>
-  );
-}
-
-function CompetitorLink({ domain }: { domain: string }) {
-  const { loc } = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  return (
-    <button
-      type="button"
-      className="hover:underline"
-      onClick={() => {
-        navigate({ search: { domain, loc } });
-        window.scrollTo({ top: 0 });
-      }}
-    >
-      {domain}
-    </button>
-  );
-}
-
-function PositionsChart({ positions }: { positions: { label: string; count: number }[] }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Keywords by Google position</CardTitle>
-        <CardDescription>How many keywords rank in each position range</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ChartContainer
-          config={{ count: { label: "Keywords", color: "var(--primary)" } }}
-          className="h-56 w-full"
-        >
-          <BarChart data={positions} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} strokeOpacity={0.4} />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              width={48}
-              tickFormatter={(v: number) => fmt.format(v)}
-            />
-            <Tooltip
-              cursor={{ fillOpacity: 0.08 }}
-              formatter={(v: number) => [fmtFull.format(v), "Keywords"]}
-              labelFormatter={(l: string) => `Position ${l}`}
-              contentStyle={tooltipStyle}
-            />
-            <Bar dataKey="count" fill="var(--color-count)" radius={[4, 4, 0, 0]} maxBarSize={56} />
-          </BarChart>
-        </ChartContainer>
-      </CardContent>
-    </Card>
   );
 }

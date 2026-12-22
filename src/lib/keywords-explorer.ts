@@ -55,7 +55,14 @@ type OverviewRaw = { items?: KeywordDataRaw[] }[];
 type SuggestionsRaw = { total_count?: number; items?: KeywordDataRaw[] }[];
 type RelatedRaw = { items?: { keyword_data?: KeywordDataRaw }[] }[];
 type SerpRaw = {
-  items?: { type?: string; rank_group?: number; title?: string; url?: string; domain?: string }[];
+  items?: {
+    type?: string;
+    rank_group?: number;
+    title?: string;
+    url?: string;
+    domain?: string;
+    breadcrumb?: string;
+  }[];
 }[];
 
 /* ---------- Helpers ---------- */
@@ -144,12 +151,39 @@ async function fetchSerp(keyword: string, geo: Geo): Promise<SerpResult[]> {
   return (result?.[0]?.items ?? [])
     .filter((it) => it.type === "organic" && it.url)
     .slice(0, 10)
-    .map((it) => ({
-      position: num(it.rank_group),
-      title: it.title ?? it.url!,
-      url: it.url!,
-      domain: it.domain ?? new URL(it.url!).hostname,
-    }));
+    .map((it) => {
+      const domain = serpDomain(it.domain, it.breadcrumb, it.url!);
+      return {
+        position: num(it.rank_group),
+        title: it.title ?? it.url!,
+        // Google now often returns a google.com/goto redirect; link to the site itself then.
+        url: /^https?:\/\/(www\.)?google\.com\/goto/.test(it.url!) ? `https://${domain}` : it.url!,
+        domain,
+      };
+    });
+}
+
+/**
+ * The real site of a SERP result. DataForSEO sometimes reports `google.com` (a Google
+ * redirect link) as the domain; the breadcrumb ("https://www.nike.com › ...") still names
+ * the site, so prefer that.
+ */
+export function serpDomain(
+  domain: string | undefined,
+  breadcrumb: string | undefined,
+  url: string,
+): string {
+  const fromCrumb = breadcrumb?.match(/^https?:\/\/([^\s/›]+)/)?.[1];
+  let host = domain ?? "";
+  if (!host || host === "google.com" || host === "www.google.com") host = fromCrumb ?? host;
+  if (!host) {
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      host = url;
+    }
+  }
+  return host.replace(/^www\./, "").toLowerCase();
 }
 
 /* ---------- Server function used by the page ---------- */
@@ -178,3 +212,21 @@ export const getKeywordsExplorer = createServerFn({ method: "POST" })
 
     return { keyword, overview, matching, related, serp };
   });
+
+/* ---------- Labels ---------- */
+
+export function difficultyLabel(kd: number): string {
+  if (kd < 15) return "Very easy";
+  if (kd < 30) return "Easy";
+  if (kd < 50) return "Medium";
+  if (kd < 70) return "Hard";
+  if (kd < 85) return "Very hard";
+  return "Super hard";
+}
+
+export const INTENT_LABEL: Record<string, string> = {
+  informational: "Informational",
+  navigational: "Navigational",
+  commercial: "Commercial",
+  transactional: "Transactional",
+};

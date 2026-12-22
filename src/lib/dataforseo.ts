@@ -2,14 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 /*
- * Calls go through the "dataforseo-proxy" Supabase Edge Function (kazaa project).
+ * Calls go through the "ahref-dataforseo" Supabase Edge Function (fillsign project).
  * It holds the DataForSEO login/password in Supabase Vault and only forwards the
- * endpoints this app uses; source in infra/supabase/dataforseo-proxy/index.ts.
+ * endpoints this app uses; source in infra/supabase/ahref-dataforseo/index.ts.
  * The URL and anon key below are public by design (Supabase's "publishable" key).
  */
-const PROXY_URL = "https://owmjaetntlnugtaelvkr.supabase.co/functions/v1/dataforseo-proxy";
+const PROXY_URL = "https://qxicmbqqyedtggaowvrr.supabase.co/functions/v1/ahref-dataforseo";
 const SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93bWphZXRudGxudWd0YWVsdmtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MDEyMjcsImV4cCI6MjEwOTk3NzIyN30.kTSvV_Y8KbizdTVPid5mQhkbblzNGY6CpcIDwduZkrI";
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4aWNtYnFxeWVkdGdnYW93dnJyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQxNTM1MDAsImV4cCI6MjEwOTcyOTUwMH0.-Maqm6RtG8nLqHyNa1OPo1kE5yQbgYOwlYatvZsHeV0";
 
 class DataForSeoError extends Error {}
 
@@ -31,7 +31,7 @@ export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
 
   if (res.status === 401) {
     throw new DataForSeoError(
-      "DataForSEO rejected the API login or password stored in Supabase Vault (kazaa project).",
+      "DataForSEO rejected the API login or password stored in Supabase Vault (fillsign project).",
     );
   }
   if (!res.ok && res.headers.get("content-type")?.includes("json")) {
