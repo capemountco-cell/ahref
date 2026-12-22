@@ -141,6 +141,25 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(try DFSParser.taskResult(from: envelope("null")).count, 0)
     }
 
+    func testOutOfBalanceIsReportedPlainly() {
+        // Shape DataForSEO returns when the balance is used up: top level "Ok.", task 40200.
+        XCTAssertThrowsError(try DFSParser.taskResult(from: envelope("null", taskStatus: 40200))) { e in
+            XCTAssertEqual(e as? APIError, .noBalance)
+        }
+        let root402 = Data(#"{"status_code":40200,"status_message":"Payment Required.","tasks":null}"#.utf8)
+        XCTAssertThrowsError(try DFSParser.taskResult(from: root402)) { e in
+            XCTAssertEqual(e as? APIError, .noBalance)
+        }
+        XCTAssertTrue(APIError.noBalance.errorDescription!.contains("balance"))
+    }
+
+    func testFriendlyMessagesForSystemErrors() {
+        XCTAssertTrue(SEOService.isTransient(URLError(.cancelled)))
+        XCTAssertTrue(SEOService.isTransient(APIError.http(503)))
+        XCTAssertFalse(SEOService.isTransient(APIError.noBalance))
+        XCTAssertFalse(SEOService.message(for: URLError(.cancelled)).contains("cancelled"))
+    }
+
     func testSiteOverview() throws {
         let o = DFSParser.siteOverview(try result(overviewJSON))
         XCTAssertEqual(o.organicKeywords, 692)
@@ -242,6 +261,27 @@ final class ServiceTests: XCTestCase {
 }
 
 // MARK: - Persistence
+
+final class FlakyTransport: DFSTransport {
+    private let lock = NSLock()
+    private var count = 0
+    var calls: Int { lock.lock(); defer { lock.unlock() }; return count }
+    func send(path: String, task: JSON) async throws -> Data {
+        lock.lock(); count += 1; let n = count; lock.unlock()
+        if n == 1 { throw URLError(.cancelled) }
+        return envelope(serpJSON)
+    }
+}
+
+final class RetryTests: XCTestCase {
+    func testInterruptedRequestIsRetriedOnce() async {
+        let t = FlakyTransport()
+        let r = await SEOService(transport: t).keywordReport(keyword: "running shoes", country: Countries.default)
+        // The first call (whichever section got it) was dropped and retried, so no section shows "cancelled".
+        XCTAssertFalse(r.errors.contains { $0.lowercased().contains("cancel") })
+        XCTAssertEqual(t.calls, 5)
+    }
+}
 
 final class StorageTests: XCTestCase {
     func testRecentsNewestFirstDedupedAndCapped() {

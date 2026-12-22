@@ -65,3 +65,26 @@ describe("serpDomain", () => {
     expect(serpDomain(undefined, undefined, "https://example.org/a")).toBe("example.org");
   });
 });
+
+describe("out of DataForSEO balance", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says the balance ran out instead of the top-level 'Ok.'", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              status_code: 20000,
+              status_message: "Ok.",
+              tasks: [{ status_code: 40200, status_message: "Payment Required.", result: null }],
+            }),
+            { status: 402, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    const { dfsPost, NO_BALANCE } = await import("./dataforseo");
+    await expect(dfsPost("backlinks/summary/live", [{}])).rejects.toThrow(NO_BALANCE);
+  });
+});

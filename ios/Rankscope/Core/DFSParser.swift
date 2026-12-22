@@ -7,6 +7,7 @@ enum APIError: LocalizedError, Equatable {
     case http(Int)
     case badResponse
     case offline
+    case noBalance
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,8 @@ enum APIError: LocalizedError, Equatable {
         case let .http(code): return "The server returned an error (HTTP \(code))."
         case .badResponse: return "The server sent a response the app couldn't read."
         case .offline: return "You're offline. Connect to the internet and try again."
+        case .noBalance:
+            return "Your DataForSEO balance has run out. Add funds at app.dataforseo.com, then pull down to try again."
         }
     }
 }
@@ -48,7 +51,10 @@ enum DFSParser {
             throw APIError.badResponse
         }
         if let message = root["error"] as? String { throw APIError.server(message) }
-        guard intOrNil(root["status_code"]) == 20000 else {
+        let rootCode = intOrNil(root["status_code"])
+        let taskCode = intOrNil((root["tasks"] as? [JSON])?.first?["status_code"])
+        if isPaymentCode(rootCode) || isPaymentCode(taskCode) { throw APIError.noBalance }
+        guard rootCode == 20000 else {
             throw APIError.server(dfsMessage(root["status_message"], fallback: "request failed"))
         }
         guard let task = (root["tasks"] as? [JSON])?.first else { throw APIError.badResponse }
@@ -56,6 +62,12 @@ enum DFSParser {
             throw APIError.server(dfsMessage(task["status_message"], fallback: "task failed"))
         }
         return task["result"] as? [Any] ?? []
+    }
+
+    /// 402xx: payment required / insufficient funds.
+    static func isPaymentCode(_ code: Int?) -> Bool {
+        guard let code else { return false }
+        return (40200..<40300).contains(code)
     }
 
     private static func dfsMessage(_ raw: Any?, fallback: String) -> String {

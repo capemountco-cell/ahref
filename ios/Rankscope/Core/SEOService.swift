@@ -39,9 +39,12 @@ struct ProxyTransport: DFSTransport {
         if status == 401 {
             throw APIError.server("DataForSEO rejected the API login stored in Supabase Vault.")
         }
-        if let body = (try? JSONSerialization.jsonObject(with: data)) as? JSON,
-           let message = body["error"] as? String ?? body["status_message"] as? String {
-            throw APIError.server(message)
+        if status == 402 { throw APIError.noBalance }
+        if let body = (try? JSONSerialization.jsonObject(with: data)) as? JSON {
+            if let message = body["error"] as? String { throw APIError.server(message) }
+            // A DataForSEO envelope: let the parser pick the most specific message
+            // (the task's, not the top-level "Ok.").
+            if body["tasks"] != nil || body["status_code"] != nil { _ = try DFSParser.taskResult(from: data) }
         }
         throw APIError.http(status)
     }
@@ -56,10 +59,38 @@ struct SEOService {
         try DFSParser.taskResult(from: await transport.send(path: path, task: task))
     }
 
+    /// Runs one section. A dropped or timed-out request is retried once before it counts
+    /// as failed, and system errors get a readable message instead of e.g. "cancelled".
     private static func part<T>(_ op: () async throws -> T) async -> Part<T> {
-        do { return .ok(try await op()) } catch {
-            return .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+        for attempt in 0..<2 {
+            do { return .ok(try await op()) } catch {
+                if attempt == 0, isTransient(error), !Task.isCancelled { continue }
+                return .failed(message(for: error))
+            }
         }
+        return .failed("Something went wrong. Pull down to try again.")
+    }
+
+    static func isTransient(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let e = error as? URLError {
+            return [.cancelled, .timedOut, .networkConnectionLost, .cannotConnectToHost].contains(e.code)
+        }
+        if case let APIError.http(code)? = error as? APIError { return code >= 500 }
+        return false
+    }
+
+    static func message(for error: Error) -> String {
+        if let api = error as? APIError { return api.errorDescription ?? "Request failed." }
+        if error is CancellationError { return "The request was interrupted. Pull down to try again." }
+        if let e = error as? URLError {
+            switch e.code {
+            case .cancelled: return "The request was interrupted. Pull down to try again."
+            case .timedOut: return "The data service took too long to answer. Pull down to try again."
+            default: return "Couldn't reach the data service. Pull down to try again."
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription ?? "Request failed. Pull down to try again."
     }
 
     private static func geo(_ c: Country) -> JSON {

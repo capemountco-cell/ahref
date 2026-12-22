@@ -85,16 +85,20 @@ final class ReportLoader<R: Report>: ObservableObject {
 
     func load(force: Bool = false) async {
         if !force, report != nil { return }
-        if !force, let cached = cache.read(R.self, key: key) {
+        if !force, let cached = cache.read(R.self, key: key), cached.errors.isEmpty {
             state = .loaded(cached)
             return
         }
         if report == nil { state = .loading }
         refreshing = true
         defer { refreshing = false }
-        let fresh = await fetch()
+        // The request runs in its own task, so leaving the screen or a SwiftUI refresh
+        // can't cancel it half-way (that used to surface as "cancelled").
+        let fetch = self.fetch
+        let fresh = await Task { await fetch() }.value
         if fresh.hasData {
-            cache.write(fresh, key: key)
+            // Only complete reports are kept; a section that failed is fetched again next time.
+            if fresh.errors.isEmpty { cache.write(fresh, key: key) }
             state = .loaded(fresh)
         } else if report == nil {
             state = .failed(fresh.errors.first ?? "Something went wrong. Try again.")
