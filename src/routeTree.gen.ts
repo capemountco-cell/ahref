@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as KeywordsExplorerRouteImport } from './routes/keywords-explorer'
 import { Route as SiteExplorerRouteImport } from './routes/site-explorer'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KeywordsExplorerRoute = KeywordsExplorerRouteImport.update({
+  id: '/keywords-explorer',
+  path: '/keywords-explorer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SiteExplorerRoute = SiteExplorerRouteImport.update({
@@ -25,27 +31,31 @@ const SiteExplorerRoute = SiteExplorerRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/keywords-explorer': typeof KeywordsExplorerRoute
   '/site-explorer': typeof SiteExplorerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/keywords-explorer': typeof KeywordsExplorerRoute
   '/site-explorer': typeof SiteExplorerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/keywords-explorer': typeof KeywordsExplorerRoute
   '/site-explorer': typeof SiteExplorerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/site-explorer'
+  fullPaths: '/' | '/keywords-explorer' | '/site-explorer'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/site-explorer'
-  id: '__root__' | '/' | '/site-explorer'
+  to: '/' | '/keywords-explorer' | '/site-explorer'
+  id: '__root__' | '/' | '/keywords-explorer' | '/site-explorer'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  KeywordsExplorerRoute: typeof KeywordsExplorerRoute
   SiteExplorerRoute: typeof SiteExplorerRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/keywords-explorer': {
+      id: '/keywords-explorer'
+      path: '/keywords-explorer'
+      fullPath: '/keywords-explorer'
+      preLoaderRoute: typeof KeywordsExplorerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/site-explorer': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  KeywordsExplorerRoute: KeywordsExplorerRoute,
   SiteExplorerRoute: SiteExplorerRoute,
 }
 export const routeTree = rootRouteImport

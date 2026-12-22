@@ -11,10 +11,69 @@ const API_BASE = "https://api.dataforseo.com/v3/";
 
 class DataForSeoError extends Error {}
 
-async function dfsPost<T>(path: string, body: unknown): Promise<T> {
-  const login = process.env["DATAFORSEO_LOGIN"];
-  const password = process.env["DATAFORSEO_PASSWORD"];
-  if (!login || !password) {
+// Strip whitespace, newlines and wrapping quotes that often sneak in when pasting.
+function cleanSecret(value: string | undefined): string {
+  return (value ?? "")
+    .trim()
+    .replace(/^["'`](.*)["'`]$/s, "$1")
+    .trim();
+}
+
+type Credentials = { login: string; password: string };
+
+function splitPair(value: string): Credentials | null {
+  const i = value.indexOf(":");
+  if (i <= 0 || i === value.length - 1) return null;
+  return { login: value.slice(0, i), password: value.slice(i + 1) };
+}
+
+// Reads the secrets and works out the real login and password. Besides the normal
+// case it accepts: the Base64 string from DataForSEO's "API password" email, or
+// "login:password", pasted into either secret; and the two secrets swapped.
+export function resolveCredentials(): Credentials | null {
+  const login = cleanSecret(process.env["DATAFORSEO_LOGIN"]);
+  const password = cleanSecret(process.env["DATAFORSEO_PASSWORD"]);
+
+  for (const candidate of [password, login]) {
+    if (!candidate) continue;
+    if (candidate.includes(":")) {
+      const pair = splitPair(candidate);
+      if (pair) return pair;
+    }
+    if (/^[A-Za-z0-9+/]{16,}={0,2}$/.test(candidate) && candidate.length % 4 === 0) {
+      try {
+        const decoded = atob(candidate);
+        if (/^[^:\s]+@[^:\s]+:\S+$/.test(decoded)) return splitPair(decoded);
+      } catch {
+        // not base64 — fall through
+      }
+    }
+  }
+
+  if (!login || !password) return null;
+  // API logins are email addresses; if only the password looks like one, they're swapped.
+  if (!login.includes("@") && password.includes("@")) {
+    return { login: password, password: login };
+  }
+  return { login, password };
+}
+
+export function resolveAuthToken(): string | null {
+  const c = resolveCredentials();
+  return c ? btoa(`${c.login}:${c.password}`) : null;
+}
+
+// "dfs@example.com" -> "d•••@example.com" — enough to spot the wrong login without
+// publishing it.
+export function maskLogin(login: string): string {
+  const at = login.lastIndexOf("@");
+  if (at <= 0) return `${login.slice(0, 1)}••• (not an email address)`;
+  return `${login.slice(0, 1)}•••${login.slice(at)}`;
+}
+
+export async function dfsPost<T>(path: string, body: unknown): Promise<T> {
+  const creds = resolveCredentials();
+  if (!creds) {
     throw new DataForSeoError(
       "DataForSEO credentials are missing. Add DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD in Lovable Secrets.",
     );
@@ -23,14 +82,17 @@ async function dfsPost<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(API_BASE + path, {
     method: "POST",
     headers: {
-      Authorization: `Basic ${btoa(`${login}:${password}`)}`,
+      Authorization: `Basic ${btoa(`${creds.login}:${creds.password}`)}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
   });
 
   if (res.status === 401) {
-    throw new DataForSeoError("DataForSEO rejected the API login or password.");
+    throw new DataForSeoError(
+      `DataForSEO rejected the API login or password. The app sent login "${maskLogin(creds.login)}" and a ${creds.password.length}-character password. ` +
+        "In Lovable Secrets, DATAFORSEO_LOGIN must be the API login shown on app.dataforseo.com → API Access (not your sign-in email), and DATAFORSEO_PASSWORD your current 16-character API password.",
+    );
   }
 
   const json = (await res.json().catch(() => null)) as {
@@ -108,11 +170,11 @@ export function normalizeDomain(input: string): string {
   return d;
 }
 
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const numOrNull = (v: unknown): number | null =>
+export const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+export const numOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 
-async function settle<T>(p: Promise<T>): Promise<Section<T>> {
+export async function settle<T>(p: Promise<T>): Promise<Section<T>> {
   try {
     return { ok: true, data: await p };
   } catch (e) {
@@ -177,7 +239,7 @@ type CompetitorsRaw = {
 
 /* ---------- Endpoint wrappers ---------- */
 
-type Geo = { location_code: number; language_code: string };
+export type Geo = { location_code: number; language_code: string };
 
 async function fetchOverview(target: string, geo: Geo): Promise<Overview> {
   // https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_rank_overview/live/
