@@ -1,60 +1,52 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { maskLogin, resolveAuthToken, resolveCredentials } from "./dataforseo";
+import { dfsPost } from "./dataforseo";
 
-const LOGIN = "user@example.com";
-const PASSWORD = "0123456789abcdef";
-const EXPECTED = btoa(`${LOGIN}:${PASSWORD}`);
-
-function setSecrets(login: string | undefined, password: string | undefined) {
-  vi.stubEnv("DATAFORSEO_LOGIN", login as string);
-  vi.stubEnv("DATAFORSEO_PASSWORD", password as string);
+function mockFetch(status: number, body: unknown) {
+  const fn = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  vi.stubGlobal("fetch", fn);
+  return fn;
 }
 
-describe("resolveAuthToken", () => {
-  afterEach(() => vi.unstubAllEnvs());
+describe("dfsPost", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("encodes a normal login and password", () => {
-    setSecrets(LOGIN, PASSWORD);
-    expect(resolveAuthToken()).toBe(EXPECTED);
+  it("sends path and body to the Supabase proxy and returns the task result", async () => {
+    const fetchMock = mockFetch(200, {
+      status_code: 20000,
+      tasks: [{ status_code: 20000, status_message: "Ok.", result: [{ ok: 1 }] }],
+    });
+    await expect(dfsPost("backlinks/summary/live", [{ target: "a.com" }])).resolves.toEqual([
+      { ok: 1 },
+    ]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/functions/v1/dataforseo-proxy");
+    expect(JSON.parse(init.body as string)).toEqual({
+      path: "backlinks/summary/live",
+      body: [{ target: "a.com" }],
+    });
   });
 
-  it("ignores whitespace, newlines and wrapping quotes", () => {
-    setSecrets(`  "${LOGIN}"\n`, ` '${PASSWORD}' `);
-    expect(resolveAuthToken()).toBe(EXPECTED);
+  it("surfaces the proxy's error message", async () => {
+    mockFetch(400, { error: "Endpoint not allowed." });
+    await expect(dfsPost("x", [{}])).rejects.toThrow("Endpoint not allowed.");
   });
 
-  it("accepts the emailed Base64 string pasted as the password", () => {
-    setSecrets(LOGIN, EXPECTED);
-    expect(resolveAuthToken()).toBe(EXPECTED);
+  it("explains a DataForSEO auth failure", async () => {
+    mockFetch(401, { status_code: 40100 });
+    await expect(dfsPost("x", [{}])).rejects.toThrow(/Supabase Vault/);
   });
 
-  it("accepts login:password pasted into one secret", () => {
-    setSecrets("", `${LOGIN}:${PASSWORD}`);
-    expect(resolveAuthToken()).toBe(EXPECTED);
-  });
-
-  it("returns null when credentials are missing", () => {
-    setSecrets("", "");
-    expect(resolveAuthToken()).toBeNull();
-  });
-});
-
-describe("resolveCredentials", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("un-swaps a login and password entered the wrong way round", () => {
-    setSecrets(PASSWORD, LOGIN);
-    expect(resolveCredentials()).toEqual({ login: LOGIN, password: PASSWORD });
-  });
-});
-
-describe("maskLogin", () => {
-  it("hides all but the first letter and the domain", () => {
-    expect(maskLogin("dfs@example.com")).toBe("d•••@example.com");
-  });
-
-  it("flags a login that is not an email address", () => {
-    expect(maskLogin("abc123")).toBe("a••• (not an email address)");
+  it("surfaces a failed DataForSEO task", async () => {
+    mockFetch(200, {
+      status_code: 20000,
+      tasks: [{ status_code: 40501, status_message: "Invalid Field", result: null }],
+    });
+    await expect(dfsPost("x", [{}])).rejects.toThrow("Invalid Field");
   });
 });
